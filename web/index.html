@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auction Bandwidth — auction floor simulation</title>
+<meta name="description" content="Interactive simulation of bandwidth auctioned per request with a fairness floor and patience credits.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <p class="eyebrow">GeltraxGT · Auction Bandwidth</p>
+  <h1>The auction floor for packets</h1>
+  <p class="honest-label">simulation — simulated credits, not real bandwidth or money</p>
+  <p class="lede">
+    Clients bid latency credits for scarce link capacity. Every tick clears in
+    two phases: a <strong>fairness floor</strong> first serves the oldest
+    waiting requests for free, then the remaining capacity is
+    <strong>auctioned</strong> by bid density at one uniform clearing price.
+    Waiting earns patience credits, so patience itself becomes bidding power.
+  </p>
+</header>
+
+<div id="loading" class="loading" role="status">
+  <p>Loading simulation…</p>
+</div>
+<noscript>
+  <p class="noscript">This simulation needs JavaScript. The specification in
+  SPEC.md describes the same algorithm in words.</p>
+</noscript>
+
+<main id="app" aria-busy="true">
+  <section class="panel controls" aria-labelledby="controls-heading">
+    <h2 id="controls-heading">Controls</h2>
+    <div class="control-row">
+      <button type="button" id="play-button" aria-pressed="false">Play</button>
+      <button type="button" id="step-button">Step one tick</button>
+      <button type="button" id="reset-button">Reset (replay from seed 42)</button>
+      <label class="check">
+        <input type="checkbox" id="reduce-motion">
+        Reduce motion
+      </label>
+    </div>
+
+    <fieldset class="strategy">
+      <legend>Strategy (applies from the next tick)</legend>
+      <label><input type="radio" name="strategy" value="auction" checked>
+        Auction + fairness floor</label>
+      <label><input type="radio" name="strategy" value="fifo">
+        FIFO (oldest first)</label>
+      <label><input type="radio" name="strategy" value="priority">
+        Priority (urgent, then normal, then bulk)</label>
+    </fieldset>
+
+    <div class="sliders">
+      <div class="slider">
+        <label for="congestion">Congestion — arrival rate</label>
+        <input type="range" id="congestion" min="50" max="250" step="10" value="170"
+               aria-describedby="congestion-value">
+        <output id="congestion-value" for="congestion">170% of baseline arrivals</output>
+      </div>
+      <div class="slider">
+        <label for="floor-fraction">Fairness floor fraction (auction strategy)</label>
+        <input type="range" id="floor-fraction" min="5" max="60" step="5" value="25"
+               aria-describedby="floor-value">
+        <output id="floor-value" for="floor-fraction">25% of each tick reserved for the oldest requests</output>
+      </div>
+    </div>
+    <p class="hint">
+      Link capacity is 4,000 bytes per tick. Reset replays the same seeded
+      arrivals, so strategies can be compared on the same workload. Credits
+      are only earned and spent under the auction strategy.
+    </p>
+  </section>
+
+  <p id="tick-status" class="tick-status" role="status" aria-live="polite">
+    Simulation loading.
+  </p>
+
+  <section class="panel" aria-labelledby="counters-heading">
+    <h2 id="counters-heading">Counters</h2>
+    <dl class="counters">
+      <div><dt>Tick</dt><dd id="stat-tick">0</dd></div>
+      <div><dt>Completed</dt><dd id="stat-completed">0</dd></div>
+      <div><dt>Waiting</dt><dd id="stat-waiting">0</dd></div>
+      <div><dt>Bytes served</dt><dd id="stat-bytes">0</dd></div>
+      <div><dt>Floor bytes</dt><dd id="stat-floor-bytes">0</dd></div>
+      <div><dt>Auction bytes</dt><dd id="stat-auction-bytes">0</dd></div>
+      <div><dt>Credits spent</dt><dd id="stat-credits-spent">0</dd></div>
+      <div><dt>Patience credits earned</dt><dd id="stat-patience">0</dd></div>
+      <div><dt>Average latency (ticks)</dt><dd id="stat-avg-latency">—</dd></div>
+      <div><dt>Longest current wait (ticks)</dt><dd id="stat-longest-wait">0</dd></div>
+      <div><dt>Max completed latency (ticks)</dt><dd id="stat-max-latency">—</dd></div>
+      <div><dt>Last clearing price (credits/byte)</dt><dd id="stat-clearing">—</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel" aria-labelledby="clients-heading">
+    <h2 id="clients-heading">Clients and credit balances</h2>
+    <ul id="clients" class="clients"></ul>
+  </section>
+
+  <section class="panel" aria-labelledby="queue-heading">
+    <h2 id="queue-heading">Request queue</h2>
+    <p class="hint">
+      Status is written in words — WAITING, FLOOR, AUCTION, or DONE — never
+      shown by colour alone. Rows served this tick are listed first, then the
+      oldest waiting requests.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <caption>Pending and recently completed requests</caption>
+        <thead>
+          <tr>
+            <th scope="col">Request</th>
+            <th scope="col">Client</th>
+            <th scope="col">Urgency</th>
+            <th scope="col">Arrived</th>
+            <th scope="col">Progress</th>
+            <th scope="col">Bid (credits)</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody id="queue-body"></tbody>
+      </table>
+    </div>
+    <p id="queue-note" class="hint"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="log-heading">
+    <h2 id="log-heading">Tick log</h2>
+    <ol id="log" class="log" reversed></ol>
+  </section>
+
+  <section class="panel" aria-labelledby="how-heading">
+    <h2 id="how-heading">How each tick clears</h2>
+    <ol>
+      <li><strong>Patience.</strong> Each client with a request that arrived
+        before this tick and is still waiting earns 1 credit (once per client
+        per tick, not per request).</li>
+      <li><strong>Fairness floor.</strong> The floor fraction of capacity goes
+        to the oldest waiting requests first, free of charge. No bid can buy
+        these bytes, so nobody starves.</li>
+      <li><strong>Auction.</strong> Remaining capacity goes to the highest bid
+        densities (bid divided by bytes still needed). Every winner pays the
+        same uniform clearing price per byte, set by the first losing bidder,
+        capped at its bid and its balance.</li>
+    </ol>
+    <p>
+      Try it: raise congestion until the queue grows, then switch between
+      auction, FIFO, and priority after a reset and watch average latency,
+      longest wait, and who completes. Lower the floor fraction and the
+      oldest bulk requests wait longer; raise it and the auction has less
+      room to favour urgent requests. The full specification, including the
+      starvation bound and the ways this can be gamed (Sybil patience
+      farming, bid shading, rich-client capture, collusion), is in SPEC.md
+      in the repository.
+    </p>
+    <p class="honest-label">simulation — simulated credits, not real bandwidth or money</p>
+  </section>
+</main>
+
+<footer>
+  <p>Auction Bandwidth · MIT licence · <a href="../SPEC.md">Read the specification</a></p>
+</footer>
+
+<script src="auction.js"></script>
+</body>
+</html>
