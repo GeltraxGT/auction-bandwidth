@@ -1,0 +1,127 @@
+{
+  "strategies": {
+    "auction": {
+      "auction_bytes": 2502657,
+      "by_urgency": {
+        "bulk": {
+          "count": 124,
+          "latency_max": 426,
+          "latency_mean": 224.089,
+          "latency_p95": 409
+        },
+        "normal": {
+          "count": 373,
+          "latency_max": 399,
+          "latency_mean": 32.847,
+          "latency_p95": 226
+        },
+        "urgent": {
+          "count": 250,
+          "latency_max": 2,
+          "latency_mean": 0.036,
+          "latency_p95": 0
+        }
+      },
+      "bytes_served": 3365332,
+      "completed": 747,
+      "credits_earned_patience": 8686,
+      "credits_spent": 5758,
+      "floor_bytes": 862675,
+      "incomplete": 0,
+      "jain_fairness": 0.9711,
+      "latency_max": 426,
+      "latency_mean": 53.612,
+      "latency_p50": 1,
+      "latency_p95": 342,
+      "latency_p99": 408,
+      "starvation_max_wait": 426,
+      "strategy": "auction",
+      "ticks_run": 870,
+      "utilisation": 0.967
+    },
+    "fifo": {
+      "by_urgency": {
+        "bulk": {
+          "count": 124,
+          "latency_max": 252,
+          "latency_mean": 129.815,
+          "latency_p95": 236
+        },
+        "normal": {
+          "count": 373,
+          "latency_max": 252,
+          "latency_mean": 131.603,
+          "latency_p95": 236
+        },
+        "urgent": {
+          "count": 250,
+          "latency_max": 243,
+          "latency_mean": 126.78,
+          "latency_p95": 230
+        }
+      },
+      "bytes_served": 3365332,
+      "completed": 747,
+      "incomplete": 0,
+      "jain_fairness": 0.9711,
+      "latency_max": 252,
+      "latency_mean": 129.692,
+      "latency_p50": 126,
+      "latency_p95": 232,
+      "latency_p99": 243,
+      "starvation_max_wait": 252,
+      "strategy": "fifo",
+      "ticks_run": 852,
+      "utilisation": 0.9875
+    },
+    "priority": {
+      "by_urgency": {
+        "bulk": {
+          "count": 124,
+          "latency_max": 398,
+          "latency_mean": 257.395,
+          "latency_p95": 372
+        },
+        "normal": {
+          "count": 373,
+          "latency_max": 7,
+          "latency_mean": 1.458,
+          "latency_p95": 4
+        },
+        "urgent": {
+          "count": 250,
+          "latency_max": 0,
+          "latency_mean": 0.0,
+          "latency_p95": 0
+        }
+      },
+      "bytes_served": 3365332,
+      "completed": 747,
+      "incomplete": 0,
+      "jain_fairness": 0.9711,
+      "latency_max": 398,
+      "latency_mean": 43.455,
+      "latency_p50": 1,
+      "latency_p95": 316,
+      "latency_p99": 372,
+      "starvation_max_wait": 398,
+      "strategy": "priority",
+      "ticks_run": 852,
+      "utilisation": 0.9875
+    }
+  },
+  "workload": {
+    "by_urgency": {
+      "bulk": 124,
+      "normal": 373,
+      "urgent": 250
+    },
+    "capacity_per_tick": 4000,
+    "clients": 12,
+    "offered_load_ratio": 1.4022,
+    "requests": 747,
+    "seed": 42,
+    "ticks": 600,
+    "total_bytes": 3365332
+  }
+}
