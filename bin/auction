@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Auction Bandwidth CLI.
+
+Usage:
+    bin/auction demo    small scripted auction: allocations + balances
+    bin/auction bench   run the FIFO/priority/auction benchmark
+
+Exit codes: 0 ok, 2 usage error, 1 runtime error.
+Simulated credits only -- not real bandwidth, not real money.
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+USAGE = __doc__.strip()
+
+
+def demo():
+    from auction.core import Auctioneer, Request
+
+    print("Auction Bandwidth demo (simulated credits, not real money)")
+    print("capacity 1000 B/tick, fairness floor 25% (250 B/tick to oldest)")
+    auctioneer = Auctioneer(capacity_per_tick=1000, floor_fraction=0.25)
+    scripted = [
+        Request("bulk-1", "client-bulk", 6000, arrival=0, bid=90,
+                urgency="bulk"),      # rich bulk bidder
+        Request("normal-1", "client-normal", 3000, arrival=0, bid=15,
+                urgency="normal"),
+        Request("urgent-1", "client-urgent", 800, arrival=1, bid=40,
+                urgency="urgent"),
+        Request("urgent-2", "client-urgent", 800, arrival=2, bid=35,
+                urgency="urgent"),
+        Request("bulk-2", "client-bulk", 4000, arrival=3, bid=5,
+                urgency="bulk"),
+    ]
+    next_submit = 0
+    now = 0
+    while now < 100:
+        while next_submit < len(scripted) and scripted[next_submit].arrival <= now:
+            req = scripted[next_submit]
+            auctioneer.submit(req)
+            print("tick %d: submitted %s (%s, %d B, bid %d, client %s)"
+                  % (now, req.request_id, req.urgency, req.size_bytes,
+                     req.bid, req.client_id))
+            next_submit += 1
+        if not auctioneer.pending() and next_submit >= len(scripted):
+            break
+        for alloc in auctioneer.tick(now):
+            print("tick %d: %-9s %-14s %5d B via %-7s price %3d credits%s"
+                  % (now, alloc.request_id, alloc.client_id,
+                     alloc.bytes_allocated, alloc.via, alloc.price_paid,
+                     "  [completed]" if alloc.completed else ""))
+        now += 1
+
+    print()
+    print("completions:")
+    for done in auctioneer.completed():
+        print("  %-9s latency %d ticks, total price %d credits"
+              % (done["request_id"], done["latency"], done["price_paid"]))
+    print("balances (credits):")
+    for client_id, balance in sorted(auctioneer.ledger.snapshot().items()):
+        print("  %-14s %d" % (client_id, balance))
+    stats = auctioneer.stats()
+    print("stats: floor_bytes=%(floor_bytes)d auction_bytes=%(auction_bytes)d "
+          "credits_spent=%(credits_spent)d "
+          "credits_earned_patience=%(credits_earned_patience)d" % stats)
+    return 0
+
+
+def bench():
+    bench_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             "..", "bench")
+    sys.path.insert(0, bench_dir)
+    import benchmark
+    return benchmark.main()
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in ("demo", "bench", "-h", "--help"):
+        print(USAGE, file=sys.stderr)
+        return 2
+    if argv[1] in ("-h", "--help"):
+        print(USAGE)
+        return 0
+    try:
+        if argv[1] == "demo":
+            return demo()
+        return bench()
+    except Exception as exc:  # runtime error: report, exit 1
+        print("error: %s" % exc, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
